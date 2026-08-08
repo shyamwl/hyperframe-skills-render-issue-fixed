@@ -102,4 +102,12 @@ Video elements must be muted and inline. Audio must be a separate `<audio>` elem
 
 For media duration: `<video>` and `<audio>` can omit `data-duration` if the media's intrinsic length is known and you want the full clip. Otherwise provide `data-duration` explicitly.
 
+### Media Sizing (render memory)
+
+Every `<video>` source is pre-extracted to per-frame images before capture, and **alpha-capable sources (VP9/WebM with transparency) always extract as full RGBA PNGs** — the heaviest thing a composition can feed Chrome. Size sources to what the canvas actually shows:
+
+- Keep each video/image source at **≤ 2× its displayed size**; never upscale a low-res source with ffmpeg before authoring — encode it at (or below) display size and let the browser scale it.
+- For full-bleed **alpha video** layers on hosts with ≤ 8 GB RAM, encode at **half the canvas resolution** (e.g. 540×960 on a 1080×1920 canvas) — visually indistinguishable when the underlying footage is low-res, and it is the difference between a clean render and Chrome stalling/crashing mid-capture.
+- If a render still stalls at a fixed frame, follow `hyperframes-cli/references/preview-render.md` § "Render stalls or crashes on low-memory hosts".
+
 Input codecs: render decodes video via FFmpeg (frames are pre-extracted and injected), so HEVC/H.265 assets (8/10-bit) render correctly everywhere; live preview auto-proxies any browser-hostile asset (transcodes and caches an H.264 copy on first use, opt out with `--no-proxy` or `media.autoProxy: false`), and `lint` emits an info-level `hevc_preview_codec` note naming affected assets.

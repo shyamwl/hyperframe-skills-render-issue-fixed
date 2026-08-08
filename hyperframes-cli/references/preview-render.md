@@ -142,6 +142,36 @@ npx hyperframes render --docker                       # byte-identical
 
 **Quality guidance:** `draft` while iterating, `standard` for review, `high` for final delivery.
 
+### Render stalls or crashes on low-memory hosts (≤ 8 GB)
+
+Symptoms: `capture stalled: no frame progress for NNNNNms (stuck at frame N/M)`, `Runtime.callFunctionOn timed out`, or `Protocol error … Target closed` at a mid-render frame — often the *same* frame on retry. Single-frame `snapshot` at that timestamp works fine. Root cause is Chrome memory exhaustion during sequential capture, not the frame's content, so retrying the identical command fails at the identical frame.
+
+Escalate in this order — each step is cumulative:
+
+1. **Shrink video-layer sources first — biggest win.** Every `<video>` source is pre-extracted to per-frame images and **alpha-capable sources always extract as full RGBA PNGs**. A 1080×1920 alpha WebM is what OOMs Chrome; re-encode the asset at **half the canvas resolution** (e.g. 540×960) and let the browser upscale — visually lossless whenever the original footage is itself low-res. Keep every video/image source at ≤ 2× its displayed size.
+2. **Safe capture profile:**
+   ```bash
+   PRODUCER_ENABLE_STREAMING_ENCODE=false HF_DE_STALL_MS=300000 \
+   PRODUCER_PUPPETEER_PROTOCOL_TIMEOUT_MS=600000 \
+   npx hyperframes render --low-memory-mode --experimental-fast-capture=false -o out.mp4
+   ```
+   (`--low-memory-mode` pins 1 worker + screenshot capture; disabling streaming encode decouples capture from the ffmpeg pipe; the env vars raise the stall watchdog and CDP timeout for slow frames.)
+3. **`--docker`** — containerized chrome-headless-shell render, a different capture stack entirely. Needs the Docker daemon running and ~4 GB for its VM, so on the smallest hosts prefer step 4.
+4. **Split the render, then concat.** Author two (or more) segment compositions of ~700 frames each, cut at a seam where **no timed clip straddles** (only continuous layers like a background or the main video cross it — give the video layer a `data-media-start` offset in later segments). Render each with the step-2 profile, then reassemble losslessly:
+   ```bash
+   npx hyperframes render <dir> -c index-a.html -o part-a.mp4 …
+   npx hyperframes render <dir> -c index-b.html -o part-b.mp4 …
+   printf "file 'part-a.mp4'\nfile 'part-b.mp4'\n" > concat.txt
+   ffmpeg -f concat -safe 0 -i concat.txt -c copy full.mp4
+   ffmpeg -i full.mp4 -i audio.mp3 -map 0:v -map 1:a -c:v copy -c:a aac out.mp4
+   ```
+   Render segments **silent** and mux the program audio once at the end — it avoids any A/V drift across the seam. If timeline positions are generated programmatically, parameterize the generator with a segment offset rather than hand-shifting times.
+
+Two gotchas that compound low-memory debugging:
+
+- **`check`/`snapshot`/Studio can rewrite `public/index.html` in place** (injecting `data-hf-id` attributes; clips have been observed to go missing). If the composition is produced by a builder script, regenerate it immediately before every render and diff against expectations — never trust the on-disk file after other CLI commands touched it.
+- **Stacking follows DOM order** for mixed timed/untimed layers: an element intended to sit *behind* a video wrapper must precede that wrapper in the DOM. Don't rely on `data-track-index` alone for z-order across timed and untimed elements — verify layer order with a `snapshot` when a front overlay silently disappears behind a video.
+
 **Parametrized renders:** the composition declares its variables on the `<html>` root with **`data-composition-variables`** — a JSON **array of declarations** (`{id, type, label, default}` per entry) that defines the schema. Scripts inside read the resolved values via `window.__hyperframes.getVariables()`. The CLI `--variables '{"title":"Q4 Report"}'` is a JSON **object keyed by id** that overrides those declared defaults for one render; missing keys fall through, so the same composition runs unchanged in dev preview and in production. Sub-comp hosts can also override per-instance with `data-variable-values`. See the `hyperframes-core` skill for the full pattern.
 
 ### feedback (report after rendering)

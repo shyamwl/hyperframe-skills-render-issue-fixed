@@ -92,6 +92,7 @@ Use `selection.target.hfId` when available, otherwise its selector and source fi
 | Fast local iteration                     | `npx hyperframes render --quality draft`                                      |
 | Final local delivery                     | `npx hyperframes render --quality high --output out.mp4`                      |
 | Reproducible container render            | `npx hyperframes render --docker --strict --output out.mp4`                   |
+| Low-memory host (render stalls/crashes)  | Safe profile + escalation ladder — `references/preview-render.md` § "Render stalls or crashes on low-memory hosts" |
 | Local variable-driven batch render       | `npx hyperframes render --batch rows.json --output "renders/{name}.mp4"`      |
 | HeyGen-hosted zero-infrastructure render | `npx hyperframes cloud render`                                                |
 | Self-managed distributed AWS render      | `npx hyperframes lambda render <project> --width 1920 --height 1080 --wait`   |

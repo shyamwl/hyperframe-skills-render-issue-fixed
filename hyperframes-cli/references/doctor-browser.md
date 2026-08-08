@@ -30,7 +30,12 @@ Common issues:
 
 - **Missing FFmpeg** — install via `brew install ffmpeg` (macOS) or your package manager.
 - **Missing bundled Chrome** — run `npx hyperframes browser ensure`.
-- **Low memory** — close other Chromes, reduce `--workers`, or use `--quality draft`.
+- **Low memory** — close other Chromes, reduce `--workers`, or use `--quality draft`. If a
+  render *stalls or crashes at a fixed mid-render frame* (`no frame progress`,
+  `Runtime.callFunctionOn timed out`, `Target closed`) on a ≤ 8 GB host, follow the
+  escalation ladder in `references/preview-render.md` § "Render stalls or crashes on
+  low-memory hosts": half-res video sources → safe capture profile → `--docker` →
+  split render + concat.
 - **Chrome exits instantly inside an agent sandbox (macOS)** — seatbelt-style sandboxes
   (e.g. codex `workspace-write`) block Chromium's Mach port bootstrap
   (`MachPortRendezvous`; openai/codex#21292), so every Chrome — bundled, system, or
